@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Color Concentration Analyzer</title>
+<style>
+body{font-family:Arial,sans-serif;text-align:center;background:#f4f6f8;padding:15px}
+h2{color:#222}
+button,input,select{padding:10px 14px;margin:6px;font-size:16px;border-radius:10px}
+video,canvas{width:340px;max-width:95%;border:2px solid #999;border-radius:12px;background:white}
+.result{background:white;margin-top:12px;padding:12px;border-radius:12px}
+.small{font-size:14px;color:#555}
+</style>
+</head>
+<body>
+<h2>ระบบวิเคราะห์ความเข้มข้นจากสี</h2>
+
+<h3>เลือกประเภทตัวอย่าง</h3>
+<select id="sampleType" onchange="selectType(this.value)">
+<option value="stick">ไม้จิ้มทดสอบ</option>
+<option value="paper">กระดาษทดสอบ</option>
+<option value="solution">สารละลายทดสอบ</option>
+</select>
+<p id="selectedType">ประเภทที่เลือก : ไม้จิ้มทดสอบ</p>
+
+<button onclick="startCamera()">เปิดกล้อง</button>
+<button onclick="captureImage()">ถ่ายภาพ</button>
+<br>
+<video id="video" autoplay playsinline></video>
+
+<p>หรือเลือกรูปจากคลังภาพ</p>
+<input type="file" accept="image/*" onchange="loadImage(event)">
+
+<p class="small">หลังถ่ายหรือเลือกรูปแล้ว ให้แตะบริเวณสีที่ต้องการวัด</p>
+<canvas id="canvas" width="340" height="255"></canvas>
+
+<div class="result">
+<h3>ผลการวิเคราะห์</h3>
+<p id="conc">ความเข้มข้น : -</p>
+</div>
+
+<script>
+const video=document.getElementById("video");
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+
+let currentImage=null;
+let currentType="stick";
+
+const databases={
+stick:[
+{light:120,concentration:10.0},{light:130,concentration:9.0},{light:140,concentration:8.0},
+{light:150,concentration:7.0},{light:160,concentration:6.0},{light:170,concentration:5.0},
+{light:180,concentration:4.0},{light:190,concentration:3.0},{light:200,concentration:2.0},
+{light:210,concentration:1.0},{light:212,concentration:0.9},{light:214,concentration:0.8},
+{light:216,concentration:0.7},{light:218,concentration:0.6},{light:220,concentration:0.5},
+{light:222,concentration:0.4},{light:224,concentration:0.3},{light:226,concentration:0.2},
+{light:228,concentration:0.1}
+],
+paper:[
+{light:100,concentration:10.0},{light:110,concentration:9.0},{light:120,concentration:8.0},
+{light:130,concentration:7.0},{light:140,concentration:6.0},{light:150,concentration:5.0},
+{light:160,concentration:4.0},{light:170,concentration:3.0},{light:180,concentration:2.0},
+{light:190,concentration:1.0},{light:192,concentration:0.9},{light:194,concentration:0.8},
+{light:196,concentration:0.7},{light:198,concentration:0.6},{light:200,concentration:0.5},
+{light:202,concentration:0.4},{light:204,concentration:0.3},{light:206,concentration:0.2},
+{light:208,concentration:0.1}
+],
+solution:[
+{light:140,concentration:10.0},{light:145,concentration:9.0},{light:150,concentration:8.0},
+{light:155,concentration:7.0},{light:160,concentration:6.0},{light:165,concentration:5.0},
+{light:170,concentration:4.0},{light:175,concentration:3.0},{light:180,concentration:2.0},
+{light:185,concentration:1.0},{light:187,concentration:0.9},{light:189,concentration:0.8},
+{light:191,concentration:0.7},{light:193,concentration:0.6},{light:195,concentration:0.5},
+{light:197,concentration:0.4},{light:199,concentration:0.3},{light:201,concentration:0.2},
+{light:203,concentration:0.1}
+]
+};
+
+function selectType(type){
+currentType=type;
+const names={stick:"ไม้จิ้มทดสอบ",paper:"กระดาษทดสอบ",solution:"สารละลายทดสอบ"};
+document.getElementById("selectedType").innerHTML="ประเภทที่เลือก : "+names[type];
+document.getElementById("conc").innerHTML="ความเข้มข้น : -";
+}
+
+async function startCamera(){
+try{
+const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+video.srcObject=stream;
+}catch(error){
+alert("เปิดกล้องไม่ได้ กรุณาอนุญาตการใช้กล้อง หรือเปิดผ่านลิงก์ https");
+}
+}
+
+function captureImage(){
+if(!video.srcObject){
+alert("กรุณากดเปิดกล้องก่อน");
+return;
+}
+ctx.drawImage(video,0,0,canvas.width,canvas.height);
+currentImage=new Image();
+currentImage.onload=function(){
+document.getElementById("conc").innerHTML="ถ่ายภาพแล้ว กรุณาแตะบริเวณที่ต้องการวัด";
+};
+currentImage.src=canvas.toDataURL();
+}
+
+function loadImage(event){
+const file=event.target.files[0];
+if(!file)return;
+const img=new Image();
+img.onload=function(){
+ctx.clearRect(0,0,canvas.width,canvas.height);
+ctx.drawImage(img,0,0,canvas.width,canvas.height);
+currentImage=img;
+document.getElementById("conc").innerHTML="เลือกรูปแล้ว กรุณาแตะบริเวณที่ต้องการวัด";
+};
+img.src=URL.createObjectURL(file);
+}
+
+canvas.addEventListener("click",function(event){
+pickPoint(event.clientX,event.clientY);
+});
+
+canvas.addEventListener("touchstart",function(event){
+event.preventDefault();
+const touch=event.touches[0];
+pickPoint(touch.clientX,touch.clientY);
+});
+
+function pickPoint(clientX,clientY){
+if(!currentImage){
+alert("กรุณาถ่ายภาพหรือเลือกรูปก่อน");
+return;
+}
+const rect=canvas.getBoundingClientRect();
+const x=Math.round((clientX-rect.left)*(canvas.width/rect.width));
+const y=Math.round((clientY-rect.top)*(canvas.height/rect.height));
+analyzeSelectedArea(x,y);
+}
+
+function analyzeSelectedArea(x,y){
+ctx.drawImage(currentImage,0,0,canvas.width,canvas.height);
+
+const sampleSize=30;
+const half=sampleSize/2;
+
+let startX=Math.max(0,x-half);
+let startY=Math.max(0,y-half);
+
+if(startX+sampleSize>canvas.width){startX=canvas.width-sampleSize;}
+if(startY+sampleSize>canvas.height){startY=canvas.height-sampleSize;}
+
+const imageData=ctx.getImageData(startX,startY,sampleSize,sampleSize);
+const data=imageData.data;
+
+let totalR=0,totalG=0,totalB=0,pixels=0;
+for(let i=0;i<data.length;i+=4){
+totalR+=data[i];
+totalG+=data[i+1];
+totalB+=data[i+2];
+pixels++;
+}
+
+const avgR=totalR/pixels;
+const avgG=totalG/pixels;
+const avgB=totalB/pixels;
+
+const brightness=(0.299*avgR)+(0.587*avgG)+(0.114*avgB);
+const concentration=findClosestConcentration(brightness);
+
+ctx.strokeStyle="red";
+ctx.lineWidth=3;
+ctx.strokeRect(startX,startY,sampleSize,sampleSize);
+
+document.getElementById("conc").innerHTML="ความเข้มข้นประมาณ : "+concentration+"%";
+}
+
+function findClosestConcentration(lightValue){
+const database=databases[currentType];
+let closest=database[0];
+
+for(let i=1;i<database.length;i++){
+if(Math.abs(database[i].light-lightValue)<Math.abs(closest.light-lightValue)){
+closest=database[i];
+}
+}
+return closest.concentration;
+}
+</script>
+</body>
+</html>
